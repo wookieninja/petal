@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   PETAL — Participant Expense & Travel Auto-Ledger
-  Copyright (C) 2026 Anthony Luczak
+  Copyright (C) 2026 [Your Name]
 
   This program is free software: you can redistribute it and/or modify it under
   the terms of the GNU Affero General Public License as published by the Free
@@ -153,6 +153,9 @@ textarea.inp{resize:vertical;min-height:46px;width:100%;}
 .rline{font-size:12px;margin:3px 0;}
 .rline.ov{color:#8c3b2c;font-weight:600;}
 .rimg{max-width:60%;max-height:330px;margin:6px 0;border:1px solid #bbb;display:block;break-inside:avoid;}
+.rcpt{page-break-before:always;break-before:page;}
+.rcpt .cap{font-size:12px;font-weight:700;margin-bottom:6px;}
+.rcpt img{display:block;max-width:100%;max-height:9.2in;margin:0 auto;border:1px solid #bbb;}
 @media print{
   body>.wrap, body>.viewer, body>.modal, body>input{display:none !important;}
   #report{display:block !important;}
@@ -165,7 +168,7 @@ textarea.inp{resize:vertical;min-height:46px;width:100%;}
   <div class="head">
     <div>
       <h1 class="title">PETAL</h1>
-      <div class="sub">Participant Expense &amp; Travel Auto-Ledger · private, offline, on-device. <span class="ver" id="ver">v2.2</span></div>
+      <div class="sub">Participant Expense &amp; Travel Auto-Ledger · private, offline, on-device. <span class="ver" id="ver">v2.3</span></div>
     </div>
     <div class="actions">
       <button class="btn ghost tiny" id="backBtn" style="display:none">← All trips</button>
@@ -333,12 +336,13 @@ textarea.inp{resize:vertical;min-height:46px;width:100%;}
     <div class="g-warn">⚠ <b>Important:</b> Data shown in the home list lives only inside this browser. <b>Clearing your browsing history, site data, or cache — or uninstalling the browser — erases it.</b> Your <b>saved files</b> are the permanent record, so save to file after each trip and keep a copy somewhere safe.</div>
 
     <h3>Version history</h3>
-    <p><b>v2.2</b> — Renamed to PETAL (Participant Expense &amp; Travel Auto-Ledger); released as open source under the AGPLv3 license.</p>
+    <p><b>v2.3</b> — PDF report now prints each receipt image full-size on its own page (in a “Receipt images” section) so folios and receipts are legible.</p>
+    <p style="margin-top:6px"><b>v2.2</b> — Renamed to PETAL (Participant Expense &amp; Travel Auto-Ledger); released as open source under the AGPLv3 license.</p>
     <p style="margin-top:6px"><b>v2.1</b> — Receipt photos no longer error when the file is opened from Downloads; the app runs in memory-only mode there (save/load to file to keep data) and shows a notice instead of failing.</p>
     <p style="margin-top:6px"><b>v2.0</b> — Multiple trips with a home screen; trip details (patient, dates, trial, sponsor); <b>Save / Load trip to file</b> for permanent, device-independent backups; report now shows trip details.</p>
     <p style="margin-top:6px"><b>v1.5</b> — Auto per-category receipt numbers, mark-the-receipt prompt, named saved files. · <b>v1.4</b> — Clear-data warning. · <b>v1.3</b> — Hotel/housing rename. · <b>v1.2</b> — Multi-night stays. · <b>v1.1</b> — Fonts bundled; zero network. · <b>v1.0</b> — Initial release.</p>
 
-    <div class="g-ver">PETAL <span id="verModal">v2.2</span> · open source (AGPLv3)</div>
+    <div class="g-ver">PETAL <span id="verModal">v2.3</span> · open source (AGPLv3)</div>
   </div>
 </div>
 
@@ -361,7 +365,7 @@ textarea.inp{resize:vertical;min-height:46px;width:100%;}
 
 <script>
 "use strict";
-const VERSION="2.2";
+const VERSION="2.3";
 const CATS=[
   {key:"meals",          label:"Meals",                cap:34,  prefix:"M", vlabel:"Vendor / description"},
   {key:"hotel",          label:"Hotel / housing",      cap:250, prefix:"H", vlabel:"Property / housing"},
@@ -670,7 +674,7 @@ async function preloadAllPhotos(){const ids=[];Object.values(state.days).forEach
 async function exportPdf(){
   const keys=Object.keys(state.days).sort();if(!keys.length){alert("Nothing logged yet.");return;}
   await preloadAllPhotos();
-  const m=curMeta(),rate=num(state.settings.mileageRate),t=computeTotals();
+  const m=curMeta(),rate=num(state.settings.mileageRate),t=computeTotals();const receipts=[];
   let h="<div class='rpt'><h1>"+esc(m.name||"Travel reimbursement report")+"</h1>";
   let line=[];if(m.patient)line.push("Patient: <b>"+esc(m.patient)+"</b>");if(m.trial)line.push("Trial: <b>"+esc(m.trial)+"</b>");if(m.sponsor)line.push("Sponsor: <b>"+esc(m.sponsor)+"</b>");
   let dates=keys.length?(fmtDate(keys[0])+" – "+fmtDate(keys[keys.length-1])):"";if(m.start||m.end)dates=(m.start?fmtDate(m.start):"")+" – "+(m.end?fmtDate(m.end):"");
@@ -688,9 +692,14 @@ async function exportPdf(){
     if(mi){h+="<div class='rline'><b>Mileage:</b> "+mi+" mi × $"+rate.toFixed(2)+" = "+money(mi*rate);if(d.from||d.to)h+=" ("+esc(d.from||"?")+" → "+esc(d.to||"?")+")";h+="</div>";}
     CATS.forEach(c=>{const items=d.cats[c.key]||[];if(!items.length)return;
       items.forEach(i=>{h+="<div class='rline'><b>"+esc(c.label)+":</b> "+money(i.amount)+(i.vendor?(" — "+esc(i.vendor)):"")+(i.receipt?(" (receipt "+esc(i.receipt)+")"):"")+"</div>";
-        (i.photoIds||[]).forEach(pid=>{const u=photoCache[pid];if(!u)return;if(u.indexOf("data:application/pdf")===0)h+="<div class='rline'>↳ PDF receipt attached (saved separately)</div>";else h+="<img class='rimg' src='"+u+"'>";});});
+        if((i.photoIds||[]).length)h+="<div class='rline'>↳ receipt image"+((i.photoIds||[]).length>1?"s":"")+" on the following pages</div>";
+        (i.photoIds||[]).forEach(pid=>{const u=photoCache[pid];if(u)receipts.push({date:k,cat:c,item:i,url:u});});});
       const ov=catOver(d,c.key);if(ov>0)h+="<div class='rline ov'>↳ "+esc(c.label)+" not covered: "+money(ov)+" (spent "+money(catSpend(d,c.key))+", limit "+money(capVal(c.key))+")</div>";});
     if(d.note)h+="<div class='rline'><b>Note:</b> "+esc(d.note)+"</div>";h+="</div>";});
+  if(receipts.length){h+="<h2 style='page-break-before:always'>Receipt images</h2>";receipts.forEach(r=>{
+    const cap=esc(fmtShort(r.date))+" · "+esc(r.cat.label)+(r.item.receipt?(" · "+esc(r.item.receipt)):"")+" · "+money(r.item.amount)+(r.item.vendor?(" · "+esc(r.item.vendor)):"");
+    if(r.url.indexOf("data:application/pdf")===0)h+="<div class='rcpt'><div class='cap'>"+cap+"</div><div class='rline'>PDF receipt — open the app and use “Save to phone” to retrieve it.</div></div>";
+    else h+="<div class='rcpt'><div class='cap'>"+cap+"</div><img src='"+r.url+"'></div>";});}
   h+="</div>";document.getElementById("report").innerHTML=h;setTimeout(()=>window.print(),60);
 }
 async function saveTripToFile(id){
